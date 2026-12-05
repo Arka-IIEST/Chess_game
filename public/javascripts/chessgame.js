@@ -9,6 +9,13 @@ let playerRole = null;
 const renderBoard = () => {
     const board = chess.board();
     boardElement.innerHTML = "";
+
+    if (playerRole === "b") {
+        boardElement.classList.add("flipped");
+    } else {
+        boardElement.classList.remove("flipped");
+    }
+
     board.forEach((row, rowindex) => {
         row.forEach((square, squareindex) => {
             const squareElement = document.createElement("div");
@@ -20,7 +27,7 @@ const renderBoard = () => {
             squareElement.dataset.row = rowindex;
             squareElement.dataset.col = squareindex;
 
-            if(square) {
+            if (square) {
                 const pieceElement = document.createElement("div");
                 pieceElement.classList.add(
                     "piece",
@@ -29,15 +36,19 @@ const renderBoard = () => {
                 pieceElement.innerText = getPieceUnicode(square);
                 pieceElement.draggable = playerRole === square.color;
 
+                if (pieceElement.draggable) {
+                    pieceElement.classList.add("draggable");
+                }
+
                 pieceElement.addEventListener("dragstart", (e) => {
-                    if(pieceElement.draggable) {
+                    if (pieceElement.draggable) {
                         draggedPiece = pieceElement;
-                        sourceSquare = {row: rowindex, col: squareindex};
+                        sourceSquare = { row: rowindex, col: squareindex };
                         e.dataTransfer.setData("text/plain", "");
                     }
                 });
 
-                pieceElement.addEventListener("dragend", (e) => {
+                pieceElement.addEventListener("dragend", () => {
                     draggedPiece = null;
                     sourceSquare = null;
                 });
@@ -45,21 +56,22 @@ const renderBoard = () => {
                 squareElement.appendChild(pieceElement);
             }
 
-            squareElement.addEventListener("dragover", function(e){
+            squareElement.addEventListener("dragover", function (e) {
                 e.preventDefault();
             });
 
-            squareElement.addEventListener("drop", function(e){
+            squareElement.addEventListener("drop", function (e) {
                 e.preventDefault();
-                if(draggedPiece) {
-                    const targetSource = {
+                if (draggedPiece) {
+                    const targetSquare = {
                         row: parseInt(squareElement.dataset.row),
-                        col: parseInt(squareElement.dataset.col)
+                        col: parseInt(squareElement.dataset.col),
                     };
 
-                    handleMove(sourceSquare, targetSource);
+                    handleMove(sourceSquare, targetSquare);
                 }
             });
+
             boardElement.appendChild(squareElement);
         });
     });
@@ -67,9 +79,9 @@ const renderBoard = () => {
 
 const handleMove = (source, target) => {
     const move = {
-        from: `${String.fromCharCode(97+source.col)}${(8-source.row)}`,
-        to: `${String.fromCharCode(97+target.col)}${(8-target.row)}`,
-        promotion: 'k'
+        from: `${String.fromCharCode(97 + source.col)}${8 - source.row}`,
+        to: `${String.fromCharCode(97 + target.col)}${8 - target.row}`,
+        promotion: "q",
     };
 
     socket.emit("move", move);
@@ -88,36 +100,31 @@ const getPieceUnicode = (square) => {
         N: "♞",
         B: "♝",
         Q: "♛",
-        K: "♚"
+        K: "♚",
     };
 
     if (!square) return "";
 
-    // lowercase for white, uppercase for black
-    const pieceChar = square.color === "w"
-        ? square.type.toLowerCase()
-        : square.type.toUpperCase();
+    const pieceChar =
+        square.color === "w"
+            ? square.type.toLowerCase()
+            : square.type.toUpperCase();
 
     return unicodePieces[pieceChar] || "";
 };
 
-socket.on("playerRole", function(role){
+socket.on("playerRole", function (role) {
     playerRole = role;
     renderBoard();
 });
 
-socket.on("spectatorRole", function(){
+socket.on("spectatorRole", function () {
     playerRole = null;
     renderBoard();
 });
 
-socket.on("boardState", function(fen){
+socket.on("boardState", function (fen) {
     chess.load(fen);
-    renderBoard();
-});
-
-socket.on("move", function(move){
-    chess.move(move);
     renderBoard();
 });
 
