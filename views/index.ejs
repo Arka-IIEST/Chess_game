@@ -57,6 +57,27 @@
             opacity: 0.5;
         }
 
+        .clock {
+            font-family: ui-monospace, monospace;
+            font-size: 28px;
+            padding: 4px 16px;
+            border-radius: 6px;
+            background: #27272a;
+            color: #a1a1aa;
+            min-width: 120px;
+            text-align: center;
+        }
+
+        .clock.active {
+            background: #f4f4f5;
+            color: #18181b;
+        }
+
+        .clock.low {
+            background: #dc2626;
+            color: white;
+        }
+
         .flipped .piece {
             transform: rotate(180deg);
         }
@@ -64,10 +85,21 @@
 </head>
 
 <body>
-    <div class="w-full h-screen flex items-center justify-center bg-zinc-900">
-        <div class="chessboard w-96 h-96 bg-red-800"></div>
+    <div class="w-full min-h-screen flex flex-col items-center justify-center gap-4 bg-zinc-900 text-white p-4">
+        <div class="flex items-center gap-3">
+            <a href="/" class="text-zinc-400 hover:text-white text-sm">← New game</a>
+            <button id="copyLink" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-sm">Copy invite link</button>
+        </div>
+        <div id="status" class="text-zinc-300 text-sm">Connecting…</div>
+
+        <div id="clockTop" class="clock">--:--</div>
+        <div class="chessboard bg-red-800"></div>
+        <div id="clockBottom" class="clock">--:--</div>
+
+        <div id="gameOver" class="hidden text-xl font-bold text-amber-400"></div>
     </div>
 
+    <script>window.ROOM_ID = "<%= roomId %>";</script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"
         integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA=="

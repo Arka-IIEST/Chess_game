@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+
+<body class="bg-zinc-900 text-white">
+    <div class="w-full min-h-screen flex flex-col items-center justify-center gap-6 p-6">
+        <h1 class="text-4xl font-bold">♞ Chess Game</h1>
+        <p class="text-zinc-400">Pick a time control to create a game, then share the link with a friend.</p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <a href="/new?tc=1%2B0" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">1 + 0</div><div class="text-sm text-zinc-400">Bullet</div></a>
+            <a href="/new?tc=3%2B2" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">3 + 2</div><div class="text-sm text-zinc-400">Blitz</div></a>
+            <a href="/new?tc=5%2B3" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">5 + 3</div><div class="text-sm text-zinc-400">Blitz</div></a>
+            <a href="/new?tc=10%2B0" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">10 + 0</div><div class="text-sm text-zinc-400">Rapid</div></a>
+            <a href="/new?tc=15%2B10" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">15 + 10</div><div class="text-sm text-zinc-400">Rapid</div></a>
+            <a href="/new" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
+                <div class="text-xl font-semibold">∞</div><div class="text-sm text-zinc-400">No clock</div></a>
+        </div>
+    </div>
+</body>
+
+</html>
