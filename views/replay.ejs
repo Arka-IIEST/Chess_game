@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .chessboard {
+            display: grid;
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            grid-template-rows: repeat(8, minmax(0, 1fr));
+            width: 400px;
+            height: 400px;
+        }
+
+        .flipped {
+            transform: rotate(180deg);
+        }
+
+        .flipped .piece {
+            transform: rotate(180deg);
+        }
+
+        .square {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .square.light {
+            background-color: #f0d9b5;
+        }
+
+        .square.dark {
+            background-color: #b58863;
+        }
+
+        /* The move that was just played: its start and end squares */
+        .square.last-move {
+            box-shadow: inset 0 0 0 100px rgba(246, 246, 105, 0.5);
+        }
+
+        /* A king in check */
+        .square.in-check {
+            box-shadow: inset 0 0 18px 6px rgba(220, 38, 38, 0.9);
+        }
+
+        .piece {
+            font-size: 36px;
+            user-select: none;
+        }
+
+        .piece.white {
+            color: white;
+            filter: drop-shadow(0 0 2px rgba(0, 0, 0, 1));
+        }
+
+        .piece.black {
+            color: black;
+        }
+
+        .clock {
+            font-family: ui-monospace, monospace;
+            font-size: 22px;
+            padding: 2px 12px;
+            border-radius: 6px;
+            background: #27272a;
+            color: #a1a1aa;
+            min-width: 100px;
+            text-align: center;
+        }
+
+        .clock.active {
+            background: #f4f4f5;
+            color: #18181b;
+        }
+
+        .nav-btn {
+            padding: 6px 14px;
+            border-radius: 6px;
+            background: #3f3f46;
+            font-size: 18px;
+        }
+
+        .nav-btn:hover {
+            background: #52525b;
+        }
+
+        .nav-btn:disabled {
+            opacity: 0.4;
+        }
+
+        .move {
+            cursor: pointer;
+            padding: 1px 6px;
+            border-radius: 4px;
+        }
+
+        .move:hover {
+            background: #3f3f46;
+        }
+
+        .move.current {
+            background: #059669;
+            color: white;
+        }
+
+        .think {
+            font-size: 11px;
+            color: #a1a1aa;
+            margin-left: 2px;
+        }
+
+        .think.slow {
+            color: #f59e0b;
+        }
+    </style>
+</head>
+
+<body class="bg-zinc-900 text-white">
+    <div class="w-full min-h-screen flex flex-col items-center gap-4 p-4">
+        <div class="flex items-center gap-4 text-sm">
+            <a href="/history" class="text-zinc-400 hover:text-white">← My games</a>
+            <a href="/" class="text-zinc-400 hover:text-white">Home</a>
+        </div>
+
+        <div id="title" class="text-xl font-bold text-center">Loading game…</div>
+        <div id="subtitle" class="text-sm text-zinc-400 text-center"></div>
+
+        <div class="flex flex-col md:flex-row gap-6 items-center md:items-start">
+            <!-- Board side -->
+            <div class="flex flex-col items-center gap-2">
+                <div class="flex items-center gap-2 w-[400px] justify-between">
+                    <span id="nameTop" class="text-sm text-zinc-300"></span>
+                    <span id="clockTop" class="clock hidden"></span>
+                </div>
+                <div class="chessboard"></div>
+                <div class="flex items-center gap-2 w-[400px] justify-between">
+                    <span id="nameBottom" class="text-sm text-zinc-300"></span>
+                    <span id="clockBottom" class="clock hidden"></span>
+                </div>
+
+                <div class="flex items-center gap-2 mt-2">
+                    <button id="firstBtn" class="nav-btn" title="Start (Home key)">⏮</button>
+                    <button id="prevBtn" class="nav-btn" title="Previous move (← key)">◀</button>
+                    <button id="nextBtn" class="nav-btn" title="Next move (→ key)">▶</button>
+                    <button id="lastBtn" class="nav-btn" title="Final position (End key)">⏭</button>
+                    <button id="flipBtn" class="nav-btn" title="Flip board">⇅</button>
+                </div>
+                <div id="moveInfo" class="text-sm text-zinc-300 h-5"></div>
+                <div class="text-xs text-zinc-500">Tip: use the ← and → arrow keys to step through the game.</div>
+            </div>
+
+            <!-- Move list side -->
+            <div class="flex flex-col gap-3 w-[400px] md:w-72">
+                <div class="rounded-lg bg-zinc-800 p-3 max-h-[420px] overflow-y-auto">
+                    <div class="text-xs text-zinc-400 mb-2">Moves (click one to jump there)<span id="thinkHint"></span></div>
+                    <div id="moveList" class="grid grid-cols-[2.5rem_1fr_1fr] gap-y-1 text-sm font-mono"></div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="downloadPgn" class="px-3 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-sm">⬇ Download PGN</button>
+                    <button id="copyPgn" class="px-3 py-2 rounded bg-zinc-700 hover:bg-zinc-600 text-sm">Copy PGN</button>
+                    <button id="copyLink" class="px-3 py-2 rounded bg-zinc-700 hover:bg-zinc-600 text-sm">Copy link</button>
+                </div>
+                <p class="text-xs text-zinc-500">PGN is the standard chess file. Paste it at
+                    <a href="https://lichess.org/paste" target="_blank" rel="noopener" class="underline">lichess.org/paste</a>
+                    for a free computer analysis.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>window.GAME_ID = "<%= gameId %>";</script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"
+        integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="/javascripts/replay.js"></script>
+</body>
+
+</html>

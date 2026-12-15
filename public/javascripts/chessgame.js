@@ -322,6 +322,13 @@ socket.on("gameOver", function (result) {
     renderStatus();
 });
 
+// The server saved this game to your history: offer a link to replay it
+socket.on("gameSaved", function (gameId) {
+    const link = document.getElementById("replayLink");
+    link.href = `/replay/${gameId}`;
+    link.classList.remove("hidden");
+});
+
 socket.on("invalidMove", function () {
     renderBoard(); // snap the piece back
 });

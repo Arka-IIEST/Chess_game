@@ -4,6 +4,7 @@ const http = require("http");
 const { Chess } = require("chess.js");
 const path = require("path");
 const crypto = require("crypto");
+const store = require("./gamestore");
 
 const app = express();
 const server = http.createServer(app);
@@ -11,6 +12,7 @@ const io = socket(server);
 
 app.set("view engine", "ejs");
 app.use(express.static(path.join(__dirname, "public")));
+app.use(express.json({ limit: "50kb" }));
 
 // ---------- Game storage: one game per room ----------
 // roomId -> { chess, players: { w, b }, clock, timer, result, cleanupTimer }
@@ -46,6 +48,11 @@ function createGame(tc) {
         timer: null,
         result: null,
         cleanupTimer: null,
+        // For game history: every move played, with both clocks after it
+        id: store.newGameId(),
+        moves: [], // [{ san: "e4", clock: { w, b } }]
+        startedAt: null,
+        saved: false,
     };
 }
 
@@ -78,6 +85,181 @@ app.get("/ai", (req, res) => {
     const color = ["w", "b"].includes(req.query.color) ? req.query.color : "random";
     res.render("ai", { title: "Play vs Computer", level, color });
 });
+
+// ---------- Game history pages ----------
+app.get("/history", (req, res) => {
+    res.render("history", { title: "My games" });
+});
+
+app.get("/replay/:gameId", (req, res) => {
+    const { gameId } = req.params;
+    if (!/^[a-f0-9]{6,32}$/.test(gameId)) return res.redirect("/history");
+    res.render("replay", { title: "Game replay", gameId });
+});
+
+// The browser sends its secret token in the request body (not in the URL),
+// and the server answers with the games that belong to that token.
+app.post("/api/my-games", async (req, res) => {
+    const id = store.playerId(req.body && req.body.token);
+    if (!id) return res.status(400).json({ error: "Missing player token" });
+    try {
+        const games = await store.listGames(id);
+        res.json(games.map((g) => publicGame(g, id)));
+    } catch (err) {
+        console.error("Could not load games:", err.message);
+        res.status(500).json({ error: "Could not load games" });
+    }
+});
+
+// One game with all its moves. Anyone with the link can watch the replay;
+// the token is only used to know which side is "you".
+app.post("/api/games/:gameId", async (req, res) => {
+    try {
+        const game = await store.getGame(req.params.gameId);
+        if (!game) return res.status(404).json({ error: "Game not found" });
+        const id = store.playerId(req.body && req.body.token);
+        res.json(publicGame(game, id, true));
+    } catch (err) {
+        console.error("Could not load game:", err.message);
+        res.status(500).json({ error: "Could not load game" });
+    }
+});
+
+// Games against the computer happen in the browser, so the browser sends
+// the moves here when the game ends. The server replays them to check they are legal.
+app.post("/api/ai-games", async (req, res) => {
+    const body = req.body || {};
+    const id = store.playerId(body.token);
+    const clientGameId = typeof body.clientGameId === "string" ? body.clientGameId : "";
+    const color = body.color === "w" || body.color === "b" ? body.color : null;
+    const level = AI_LEVELS.includes(body.level) ? body.level : null;
+    const sans = Array.isArray(body.moves) ? body.moves : null;
+    if (!id || !/^[a-z0-9]{6,40}$/.test(clientGameId) || !color || !level || !sans || sans.length > 1000) {
+        return res.status(400).json({ error: "Bad game data" });
+    }
+
+    const chess = new Chess();
+    try {
+        for (const san of sans) {
+            if (typeof san !== "string" || !chess.move(san)) throw new Error("illegal");
+        }
+    } catch (err) {
+        return res.status(400).json({ error: "Illegal move in game" });
+    }
+    const result = describeResult(chess);
+    if (!result) return res.status(400).json({ error: "Game is not over yet" });
+
+    // Same browser game saved twice (e.g. after Undo) keeps the same id
+    const gameId = crypto.createHash("sha256").update(id + clientGameId).digest("hex").slice(0, 12);
+    const startedAt = new Date(Number(body.startedAt) || Date.now());
+    const record = {
+        _id: gameId,
+        mode: "ai",
+        aiLevel: level,
+        whiteId: color === "w" ? id : null,
+        blackId: color === "b" ? id : null,
+        timeControl: null,
+        result,
+        winner: winnerOf(result),
+        moves: chess.history().map((san) => ({ san, clock: null })),
+        moveCount: chess.history().length,
+        startedAt,
+        endedAt: new Date(),
+    };
+    record.pgn = buildPgn(record);
+    try {
+        await store.saveGame(record);
+        res.json({ id: gameId });
+    } catch (err) {
+        console.error("Could not save computer game:", err.message);
+        res.status(500).json({ error: "Could not save game" });
+    }
+});
+
+// What the browser is allowed to see: never the players' ids
+function publicGame(game, viewerId, withMoves = false) {
+    const yourColor = viewerId && game.whiteId === viewerId ? "w" : viewerId && game.blackId === viewerId ? "b" : null;
+    const out = {
+        id: game._id,
+        mode: game.mode,
+        aiLevel: game.aiLevel || null,
+        computerColor: game.mode === "ai" ? (game.whiteId ? "b" : "w") : null,
+        timeControl: game.timeControl,
+        result: game.result,
+        winner: game.winner,
+        moveCount: game.moveCount,
+        startedAt: game.startedAt,
+        endedAt: game.endedAt,
+        yourColor,
+    };
+    if (withMoves) {
+        out.moves = game.moves;
+        out.pgn = game.pgn;
+    }
+    return out;
+}
+
+function winnerOf(result) {
+    if (/^White wins/.test(result)) return "w";
+    if (/^Black wins/.test(result)) return "b";
+    if (/^Draw/.test(result)) return "draw";
+    return null; // abandoned
+}
+
+// PGN is the standard text format for chess games. Lichess, chess.com and
+// most chess apps can open it for deeper analysis.
+function buildPgn(record) {
+    const pgnResult = { w: "1-0", b: "0-1", draw: "1/2-1/2" }[record.winner] || "*";
+    const date = new Date(record.endedAt).toISOString().slice(0, 10).replace(/-/g, ".");
+    const ai = record.mode === "ai" ? `Computer (${record.aiLevel})` : "Opponent";
+    const headers = {
+        Event: record.mode === "ai" ? "Game vs computer" : "Online game",
+        Site: "Chess Game",
+        Date: date,
+        White: record.mode === "ai" && !record.whiteId ? ai : "White",
+        Black: record.mode === "ai" && !record.blackId ? ai : "Black",
+        Result: pgnResult,
+        TimeControl: record.timeControl || "-",
+        Termination: record.result,
+    };
+    let text = Object.entries(headers).map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join("\n");
+    text += "\n\n";
+    const parts = [];
+    record.moves.forEach((m, i) => {
+        if (i % 2 === 0) parts.push(`${i / 2 + 1}.`);
+        parts.push(m.san);
+    });
+    parts.push(pgnResult);
+    return text + parts.join(" ") + "\n";
+}
+
+// Save an online game once it has ended (or was abandoned)
+async function recordOnlineGame(roomId, game) {
+    if (game.saved || game.moves.length === 0) return;
+    game.saved = true;
+    const record = {
+        _id: game.id,
+        mode: "online",
+        roomId,
+        whiteId: store.playerId(game.players.w),
+        blackId: store.playerId(game.players.b),
+        timeControl: game.clock ? game.clock.label : null,
+        result: game.result || "Game abandoned",
+        winner: winnerOf(game.result || ""),
+        moves: game.moves,
+        moveCount: game.moves.length,
+        startedAt: game.startedAt,
+        endedAt: new Date(),
+    };
+    record.pgn = buildPgn(record);
+    try {
+        await store.saveGame(record);
+        io.to(roomId).emit("gameSaved", game.id);
+    } catch (err) {
+        game.saved = false;
+        console.error("Could not save game:", err.message);
+    }
+}
 
 // ---------- Clock helpers ----------
 function clockSnapshot(game) {
@@ -125,6 +307,7 @@ function endGame(roomId, game, result) {
     }
     io.to(roomId).emit("clock", clockSnapshot(game));
     io.to(roomId).emit("gameOver", result);
+    recordOnlineGame(roomId, game);
 }
 
 function describeResult(chess) {
@@ -177,6 +360,7 @@ io.on("connection", (sock) => {
         sock.emit("boardState", game.chess.fen());
         sock.emit("clock", clockSnapshot(game));
         if (game.result) sock.emit("gameOver", game.result);
+        if (game.saved) sock.emit("gameSaved", game.id);
         io.to(roomId).emit("roomStatus", roomStatus(game));
     });
 
@@ -216,6 +400,14 @@ io.on("connection", (sock) => {
             scheduleFlag(roomId, game);
         }
 
+        // Remember the move for game history
+        if (!game.startedAt) game.startedAt = new Date();
+        const snap = clockSnapshot(game);
+        game.moves.push({
+            san: result.san,
+            clock: snap ? { w: Math.round(snap.w), b: Math.round(snap.b) } : null,
+        });
+
         io.to(roomId).emit("boardState", game.chess.fen());
         io.to(roomId).emit("clock", clockSnapshot(game));
 
@@ -234,6 +426,8 @@ io.on("connection", (sock) => {
         if (!room || room.size === 0) {
             game.cleanupTimer = setTimeout(() => {
                 clearTimeout(game.timer);
+                // Both players left before the game ended: save it as abandoned
+                if (!game.result) recordOnlineGame(roomId, game);
                 games.delete(roomId);
             }, ROOM_CLEANUP_MS);
         }
@@ -241,6 +435,8 @@ io.on("connection", (sock) => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+store.connect().finally(() => {
+    server.listen(PORT, () => {
+        console.log(`Server running at http://localhost:${PORT}`);
+    });
 });

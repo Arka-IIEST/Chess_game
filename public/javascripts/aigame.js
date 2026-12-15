@@ -41,6 +41,42 @@ let searchId = 0; // ignore answers that belong to an old position (after Undo)
 let engineSearching = false; // the engine is working on a move right now
 let staleAnswers = 0; // engine answers we cancelled and must ignore
 
+// ---------- Game history ----------
+// The same secret player token as online games, so all your games show up together
+let token = localStorage.getItem("chessPlayerToken");
+if (!token) {
+    token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem("chessPlayerToken", token);
+}
+// One id per page visit. If you Undo after the game ends and finish again,
+// the saved game is updated instead of saved twice.
+const clientGameId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const gameStartedAt = Date.now();
+const replayLink = document.getElementById("replayLink");
+
+const saveFinishedGame = async () => {
+    try {
+        const response = await fetch("/api/ai-games", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                token,
+                clientGameId,
+                level: window.AI_LEVEL,
+                color: playerRole,
+                moves: chess.history(),
+                startedAt: gameStartedAt,
+            }),
+        });
+        if (!response.ok) return;
+        const { id } = await response.json();
+        replayLink.href = `/replay/${id}`;
+        replayLink.classList.remove("hidden");
+    } catch (err) {
+        // Saving history is a bonus: the game itself still works without it
+    }
+};
+
 // ---------- The engine ----------
 const engine = new Worker("/engine/stockfish-19-lite-single.js");
 
@@ -144,8 +180,10 @@ const afterMove = () => {
 const checkGameOver = () => {
     if (!chess.game_over()) {
         gameOverElement.classList.add("hidden");
+        replayLink.classList.add("hidden");
         return;
     }
+    saveFinishedGame();
     let text;
     if (chess.in_checkmate()) {
         text = chess.turn() === playerRole ? "Checkmate. The computer wins." : "Checkmate. You win! 🎉";
