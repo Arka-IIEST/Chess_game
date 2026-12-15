@@ -33,6 +33,38 @@
             display: flex;
             align-items: center;
             justify-content: center;
+            position: relative;
+        }
+
+        /* The piece you clicked */
+        .square.selected {
+            box-shadow: inset 0 0 0 100px rgba(246, 246, 105, 0.6);
+        }
+
+        /* Empty square the selected piece can move to: small dot */
+        .square.move-target::after {
+            content: "";
+            position: absolute;
+            width: 30%;
+            height: 30%;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.2);
+            pointer-events: none;
+        }
+
+        /* Enemy piece the selected piece can capture: ring around it */
+        .square.capture-target::after {
+            content: "";
+            position: absolute;
+            inset: 4%;
+            border-radius: 50%;
+            border: 5px solid rgba(0, 0, 0, 0.2);
+            pointer-events: none;
+        }
+
+        .square.move-target,
+        .square.capture-target {
+            cursor: pointer;
         }
 
         .square.light {

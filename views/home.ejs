@@ -27,6 +27,31 @@
             <a href="/new" class="px-6 py-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-center">
                 <div class="text-xl font-semibold">∞</div><div class="text-sm text-zinc-400">No clock</div></a>
         </div>
+
+        <h2 class="text-2xl font-bold mt-6">🤖 Play vs Computer</h2>
+        <p class="text-zinc-400">No friend online? Play against the computer.</p>
+
+        <form action="/ai" method="get" class="flex flex-col items-center gap-4">
+            <div class="flex flex-wrap justify-center gap-2">
+                <label class="cursor-pointer"><input type="radio" name="level" value="easy" class="peer hidden">
+                    <span class="block px-5 py-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-emerald-600">Easy</span></label>
+                <label class="cursor-pointer"><input type="radio" name="level" value="medium" class="peer hidden" checked>
+                    <span class="block px-5 py-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-emerald-600">Medium</span></label>
+                <label class="cursor-pointer"><input type="radio" name="level" value="hard" class="peer hidden">
+                    <span class="block px-5 py-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-emerald-600">Hard</span></label>
+                <label class="cursor-pointer"><input type="radio" name="level" value="max" class="peer hidden">
+                    <span class="block px-5 py-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-emerald-600">Max</span></label>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2">
+                <label class="cursor-pointer"><input type="radio" name="color" value="w" class="peer hidden" checked>
+                    <span class="block px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-zinc-200 peer-checked:text-zinc-900">♔ White</span></label>
+                <label class="cursor-pointer"><input type="radio" name="color" value="random" class="peer hidden">
+                    <span class="block px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-zinc-200 peer-checked:text-zinc-900">🎲 Random</span></label>
+                <label class="cursor-pointer"><input type="radio" name="color" value="b" class="peer hidden">
+                    <span class="block px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 peer-checked:bg-zinc-200 peer-checked:text-zinc-900">♚ Black</span></label>
+            </div>
+            <button type="submit" class="px-8 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold">Start game</button>
+        </form>
     </div>
 </body>
 

@@ -71,6 +71,14 @@ app.get("/game/:roomId", (req, res) => {
     res.render("index", { title: "Chess Game", roomId });
 });
 
+// Play vs Computer: the whole game runs in the browser, the server only sends the page
+const AI_LEVELS = ["easy", "medium", "hard", "max"];
+app.get("/ai", (req, res) => {
+    const level = AI_LEVELS.includes(req.query.level) ? req.query.level : "medium";
+    const color = ["w", "b"].includes(req.query.color) ? req.query.color : "random";
+    res.render("ai", { title: "Play vs Computer", level, color });
+});
+
 // ---------- Clock helpers ----------
 function clockSnapshot(game) {
     if (!game.clock) return null;

@@ -13,6 +13,8 @@ let playerRole = null;
 let clockState = null; // { w, b, turn, running, label } from the server
 let clockReceivedAt = 0;
 let gameOver = false;
+let selectedSquare = null; // e.g. "e2" when you have clicked one of your pieces
+let legalTargets = []; // moves the selected piece can make (chess.js verbose moves)
 
 // A token that stays the same across page refreshes, so you keep your seat
 let token = localStorage.getItem("chessPlayerToken");
@@ -42,6 +44,7 @@ const renderBoard = () => {
 
             squareElement.dataset.row = rowindex;
             squareElement.dataset.col = squareindex;
+            squareElement.dataset.square = toSquareName(rowindex, squareindex);
 
             if (square) {
                 const pieceElement = document.createElement("div");
@@ -61,12 +64,15 @@ const renderBoard = () => {
                         draggedPiece = pieceElement;
                         sourceSquare = { row: rowindex, col: squareindex };
                         e.dataTransfer.setData("text/plain", "");
+                        // Show where this piece can go while dragging too
+                        selectSquare(toSquareName(rowindex, squareindex));
                     }
                 });
 
                 pieceElement.addEventListener("dragend", () => {
                     draggedPiece = null;
                     sourceSquare = null;
+                    clearSelection();
                 });
 
                 squareElement.appendChild(pieceElement);
@@ -85,12 +91,77 @@ const renderBoard = () => {
                     };
 
                     handleMove(sourceSquare, targetSquare);
+                    clearSelection();
                 }
+            });
+
+            // Click-to-move: click a piece, then click where it should go
+            squareElement.addEventListener("click", function () {
+                onSquareClick(squareElement.dataset.square);
             });
 
             boardElement.appendChild(squareElement);
         });
     });
+
+    showHighlights();
+};
+
+// ---------- Click-to-move and move highlights ----------
+const toSquareName = (row, col) => `${String.fromCharCode(97 + col)}${8 - row}`;
+
+const canMovePieceOn = (squareName) => {
+    if (gameOver || !playerRole || chess.turn() !== playerRole) return false;
+    const piece = chess.get(squareName);
+    return Boolean(piece && piece.color === playerRole);
+};
+
+const selectSquare = (squareName) => {
+    if (!canMovePieceOn(squareName)) {
+        clearSelection();
+        return;
+    }
+    selectedSquare = squareName;
+    legalTargets = chess.moves({ square: squareName, verbose: true });
+    showHighlights();
+};
+
+const clearSelection = () => {
+    selectedSquare = null;
+    legalTargets = [];
+    showHighlights();
+};
+
+// Paint the selected square and put a dot (or a ring, for captures)
+// on every square the selected piece can move to
+const showHighlights = () => {
+    boardElement.querySelectorAll(".square").forEach((el) => {
+        const name = el.dataset.square;
+        const move = legalTargets.find((m) => m.to === name);
+        el.classList.toggle("selected", name === selectedSquare);
+        el.classList.toggle("move-target", Boolean(move) && !move.captured);
+        el.classList.toggle("capture-target", Boolean(move && move.captured));
+    });
+};
+
+const onSquareClick = (squareName) => {
+    if (draggedPiece) return;
+
+    // A piece is selected and you clicked one of its legal squares: move there
+    if (selectedSquare && legalTargets.some((m) => m.to === squareName)) {
+        socket.emit("move", { from: selectedSquare, to: squareName, promotion: "q" });
+        clearSelection();
+        return;
+    }
+
+    // Clicking the selected piece again unselects it
+    if (squareName === selectedSquare) {
+        clearSelection();
+        return;
+    }
+
+    // Otherwise select the clicked piece (if it is yours), or clear the selection
+    selectSquare(squareName);
 };
 
 const handleMove = (source, target) => {
@@ -223,6 +294,8 @@ socket.on("spectatorRole", function () {
 
 socket.on("boardState", function (fen) {
     chess.load(fen);
+    selectedSquare = null;
+    legalTargets = [];
     renderBoard();
     renderStatus();
 });
@@ -241,6 +314,8 @@ socket.on("roomStatus", function (status) {
 
 socket.on("gameOver", function (result) {
     gameOver = true;
+    selectedSquare = null;
+    legalTargets = [];
     gameOverElement.textContent = result;
     gameOverElement.classList.remove("hidden");
     renderBoard();
