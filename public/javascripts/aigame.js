@@ -31,6 +31,13 @@ const computerColor = playerRole === "w" ? "b" : "w";
 
 levelLabel.textContent = `vs Computer (${level.name}) · You are ${playerRole === "w" ? "White" : "Black"}`;
 
+// Player cards: the computer at the top, you at the bottom
+const colorName = (c) => (c === "w" ? "White" : "Black");
+document.getElementById("subTop").textContent = `${level.name} level · ${colorName(computerColor)}`;
+document.getElementById("subBottom").textContent = colorName(playerRole);
+document.getElementById("avatarTop").src = `/pieces/${computerColor}k.svg`;
+document.getElementById("avatarBottom").src = `/pieces/${playerRole}k.svg`;
+
 let draggedPiece = null;
 let sourceSquare = null;
 let selectedSquare = null; // e.g. "e2" when you have clicked one of your pieces
@@ -300,6 +307,7 @@ const renderBoard = () => {
         });
     });
 
+    BoardLook.decorate(boardElement, chess); // piece images, labels, last move, check
     showHighlights();
 };
 

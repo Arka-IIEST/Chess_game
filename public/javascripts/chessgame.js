@@ -15,6 +15,9 @@ let clockReceivedAt = 0;
 let gameOver = false;
 let selectedSquare = null; // e.g. "e2" when you have clicked one of your pieces
 let legalTargets = []; // moves the selected piece can make (chess.js verbose moves)
+let undosLeft = { w: 2, b: 2 }; // take-backs each player still has, from the server
+const undoButton = document.getElementById("undoBtn");
+const noticeElement = document.getElementById("notice");
 
 // A token that stays the same across page refreshes, so you keep your seat
 let token = localStorage.getItem("chessPlayerToken");
@@ -104,6 +107,7 @@ const renderBoard = () => {
         });
     });
 
+    BoardLook.decorate(boardElement, chess); // piece images, labels, last move, check
     showHighlights();
 };
 
@@ -246,9 +250,32 @@ setInterval(renderClock, 200);
 // ---------- Status text ----------
 let roomStatus = { white: false, black: false };
 
+// Names on the player cards: you at the bottom, your opponent at the top
+const renderPlayers = () => {
+    const bottom = playerRole === "b" ? "b" : "w";
+    const top = bottom === "w" ? "b" : "w";
+    const colorName = (c) => (c === "w" ? "White" : "Black");
+    const joined = (c) => (c === "w" ? roomStatus.white : roomStatus.black);
+    const set = (slot, color, name) => {
+        document.getElementById(`name${slot}`).textContent = name;
+        document.getElementById(`sub${slot}`).textContent =
+            colorName(color) + (joined(color) ? "" : " · not joined yet");
+        document.getElementById(`avatar${slot}`).src = `/pieces/${color}k.svg`;
+    };
+    if (playerRole) {
+        set("Top", top, "Opponent");
+        set("Bottom", bottom, "You");
+    } else {
+        set("Top", top, colorName(top));
+        set("Bottom", bottom, colorName(bottom));
+    }
+};
+
 const renderStatus = () => {
+    renderPlayers();
     if (gameOver) {
         statusElement.textContent = "Game over";
+        renderUndoButton();
         return;
     }
     const roleText =
@@ -259,9 +286,47 @@ const renderStatus = () => {
         waiting = " · Waiting for opponent, share the invite link";
     } else {
         waiting = chess.turn() === playerRole ? " · Your move" : "";
+        // Black's first move in a timed game: 30 seconds, or the game is aborted
+        const blackFirstMove = clockState && clockState.running && chess.turn() === "b" && chess.fen().endsWith(" 1");
+        if (blackFirstMove) {
+            waiting = playerRole === "b"
+                ? " · Your move: play within 30 seconds or the game is aborted"
+                : " · Waiting for Black's first move";
+        }
     }
     const tc = clockState ? ` · ${clockState.label}` : "";
     statusElement.textContent = roleText + tc + waiting;
+    renderUndoButton();
+};
+
+// ---------- Undo (take back your last move, 2 per game) ----------
+// How many moves have been played, worked out from the board position
+const pliesPlayed = () => {
+    const fullMove = Number(chess.fen().split(" ")[5]);
+    return (fullMove - 1) * 2 + (chess.turn() === "b" ? 1 : 0);
+};
+
+const renderUndoButton = () => {
+    if (!playerRole) {
+        undoButton.classList.add("hidden");
+        return;
+    }
+    undoButton.classList.remove("hidden");
+    const left = undosLeft[playerRole];
+    const youHaveMoved = pliesPlayed() >= (playerRole === "w" ? 1 : 2);
+    undoButton.textContent = `↶ Undo (${left} left)`;
+    undoButton.disabled = gameOver || left <= 0 || !youHaveMoved;
+};
+
+undoButton.addEventListener("click", () => {
+    socket.emit("undo");
+});
+
+let noticeTimer = null;
+const showNotice = (text) => {
+    noticeElement.textContent = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (noticeElement.textContent = ""), 5000);
 };
 
 // ---------- Invite link ----------
@@ -327,6 +392,17 @@ socket.on("gameSaved", function (gameId) {
     const link = document.getElementById("replayLink");
     link.href = `/replay/${gameId}`;
     link.classList.remove("hidden");
+});
+
+socket.on("undoStatus", function (status) {
+    undosLeft = status;
+    renderUndoButton();
+});
+
+socket.on("undoDone", function ({ by, plies }) {
+    const who = by === playerRole ? "You" : by === "w" ? "White" : "Black";
+    const what = plies === 2 ? "took back their last move (and the reply to it)" : "took back their last move";
+    showNotice(`${who === "You" ? "You took back your last move" : `${who} ${what}`}.`);
 });
 
 socket.on("invalidMove", function () {

@@ -1,0 +1,9 @@
+Chess piece images in this folder
+
+These are the "Cburnett" chess pieces from Wikimedia Commons
+https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard
+Authors: Cburnett (https://en.wikipedia.org/wiki/User:Cburnett) and Rfc1394.
+Taken from the cm-chessboard project (https://github.com/shaack/cm-chessboard), split into one file per piece.
+
+License: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://creativecommons.org/licenses/by-sa/3.0/

@@ -86,6 +86,9 @@ const renderHeader = () => {
     const when = new Date(game.endedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     const parts = [game.result, when];
     if (game.timeControl) parts.push(`⏱ ${game.timeControl}`);
+    if (game.undos && (game.undos.w || game.undos.b)) {
+        parts.push(`Undos used: ${names.w} ${game.undos.w}, ${names.b} ${game.undos.b}`);
+    }
     document.getElementById("subtitle").textContent = parts.join(" · ");
 };
 
@@ -99,7 +102,7 @@ const formatThink = (seconds) => {
 const renderMoveList = () => {
     let html = "";
     for (let i = 1; i < positions.length; i += 2) {
-        html += `<span class="text-zinc-500">${(i + 1) / 2}.</span>`;
+        html += `<span class="move-no">${(i + 1) / 2}.</span>`;
         html += `<span><span class="move" data-index="${i}">${positions[i].san}</span>${formatThink(thinkTimes[i - 1])}</span>`;
         if (positions[i + 1]) {
             html += `<span><span class="move" data-index="${i + 1}">${positions[i + 1].san}</span>${formatThink(thinkTimes[i])}</span>`;
@@ -107,7 +110,7 @@ const renderMoveList = () => {
             html += "<span></span>";
         }
     }
-    if (!html) html = `<span class="col-span-3 text-zinc-400">No moves were played.</span>`;
+    if (!html) html = `<span class="move-none">No moves were played.</span>`;
     moveListElement.innerHTML = html;
     moveListElement.querySelectorAll(".move").forEach((el) => {
         el.addEventListener("click", () => goTo(Number(el.dataset.index)));
@@ -176,6 +179,7 @@ const renderBoard = () => {
             boardElement.appendChild(squareElement);
         });
     });
+    BoardLook.decorate(boardElement, chess, { lastMove: false, check: false }); // piece images and labels
 
     // Player names next to the right side of the board
     const bottom = flipped ? "b" : "w";
@@ -192,7 +196,9 @@ const renderClocks = () => {
     if (!tc || !game.moves.every((m) => m.clock)) return;
 
     const initial = Number(tc[1]) * 60000;
-    const times = current === 0 ? { w: initial, b: initial } : game.moves[current - 1].clock;
+    let times = current === 0 ? { w: initial, b: initial } : game.moves[current - 1].clock;
+    // On the final position, show the clocks as they were when the game ended
+    if (current === positions.length - 1 && game.finalClock) times = game.finalClock;
     const toMove = current % 2 === 0 ? "w" : "b";
     const bottom = flipped ? "b" : "w";
     const top = bottom === "w" ? "b" : "w";

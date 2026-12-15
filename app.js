@@ -53,6 +53,7 @@ function createGame(tc) {
         moves: [], // [{ san: "e4", clock: { w, b } }]
         startedAt: null,
         saved: false,
+        undos: { w: 0, b: 0 }, // take-backs used by each player (max MAX_UNDOS)
     };
 }
 
@@ -188,6 +189,8 @@ function publicGame(game, viewerId, withMoves = false) {
         result: game.result,
         winner: game.winner,
         moveCount: game.moveCount,
+        undos: game.undos || null,
+        finalClock: game.finalClock || null,
         startedAt: game.startedAt,
         endedAt: game.endedAt,
         yourColor,
@@ -233,9 +236,10 @@ function buildPgn(record) {
     return text + parts.join(" ") + "\n";
 }
 
-// Save an online game once it has ended (or was abandoned)
+// Save an online game once it has ended (or was abandoned).
+// Games where Black never made a first move are not real games, so they are not saved.
 async function recordOnlineGame(roomId, game) {
-    if (game.saved || game.moves.length === 0) return;
+    if (game.saved || game.moves.length < 2) return;
     game.saved = true;
     const record = {
         _id: game.id,
@@ -248,6 +252,9 @@ async function recordOnlineGame(roomId, game) {
         winner: winnerOf(game.result || ""),
         moves: game.moves,
         moveCount: game.moves.length,
+        undos: game.undos,
+        // Clocks when the game ended (shows 0:00 for a player who ran out of time)
+        finalClock: game.clock ? { w: Math.round(game.clock.w), b: Math.round(game.clock.b) } : null,
         startedAt: game.startedAt,
         endedAt: new Date(),
     };
@@ -282,11 +289,23 @@ function clockSnapshot(game) {
     };
 }
 
+// Black gets this long to make their first move. If they don't,
+// the game is aborted (nobody wins), like on Lichess and chess.com.
+const FIRST_MOVE_MS = 30 * 1000;
+
 function scheduleFlag(roomId, game) {
     clearTimeout(game.timer);
     if (!game.clock || !game.clock.running) return;
     const turn = game.chess.turn();
     const remaining = game.clock[turn];
+
+    if (game.moves.length < 2) {
+        game.timer = setTimeout(() => {
+            endGame(roomId, game, "Game aborted: Black didn't make a first move");
+        }, Math.min(remaining, FIRST_MOVE_MS));
+        return;
+    }
+
     game.timer = setTimeout(() => {
         game.clock[turn] = 0;
         game.clock.running = false;
@@ -328,6 +347,16 @@ function roomStatus(game) {
     };
 }
 
+// ---------- Undo (take back) ----------
+// Each player may take back their own move up to MAX_UNDOS times per game.
+// No need to ask the opponent. If the opponent already replied, their reply
+// is taken back too, so it's your turn again. Clocks are not turned back.
+const MAX_UNDOS = 2;
+
+function undoStatus(game) {
+    return { w: MAX_UNDOS - game.undos.w, b: MAX_UNDOS - game.undos.b };
+}
+
 // ---------- Sockets ----------
 io.on("connection", (sock) => {
     sock.on("joinRoom", ({ roomId, token } = {}) => {
@@ -361,6 +390,7 @@ io.on("connection", (sock) => {
         sock.emit("clock", clockSnapshot(game));
         if (game.result) sock.emit("gameOver", game.result);
         if (game.saved) sock.emit("gameSaved", game.id);
+        sock.emit("undoStatus", undoStatus(game));
         io.to(roomId).emit("roomStatus", roomStatus(game));
     });
 
@@ -413,6 +443,46 @@ io.on("connection", (sock) => {
 
         const over = describeResult(game.chess);
         if (over) endGame(roomId, game, over);
+    });
+
+    sock.on("undo", () => {
+        const roomId = sock.data.roomId;
+        const game = games.get(roomId);
+        const role = sock.data.role;
+        if (!game || game.result || !role) return;
+        if (sock.data.token !== game.players[role]) return;
+        if (game.undos[role] >= MAX_UNDOS) return;
+
+        // Your own last move: the newest move if you just moved,
+        // otherwise the one before your opponent's reply
+        const turn = game.chess.turn();
+        const plies = turn === role ? 2 : 1;
+        if (game.moves.length < plies) return; // you haven't moved yet
+
+        // Charge the time used so far to the player whose clock was running
+        if (game.clock && game.clock.running) {
+            game.clock[turn] = Math.max(0, game.clock[turn] - (Date.now() - game.clock.turnStartedAt));
+        }
+
+        for (let i = 0; i < plies; i++) {
+            game.chess.undo();
+            game.moves.pop();
+        }
+        game.undos[role]++;
+
+        if (game.clock) {
+            if (game.moves.length === 0) {
+                game.clock.running = false; // back to the start: clock waits for White's first move
+            } else {
+                game.clock.turnStartedAt = Date.now();
+            }
+            scheduleFlag(roomId, game);
+        }
+
+        io.to(roomId).emit("boardState", game.chess.fen());
+        io.to(roomId).emit("clock", clockSnapshot(game));
+        io.to(roomId).emit("undoStatus", undoStatus(game));
+        io.to(roomId).emit("undoDone", { by: role, plies });
     });
 
     sock.on("disconnect", () => {
